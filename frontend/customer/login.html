@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>用户登录 - 外卖管理系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+    <link href="/css/style.css" rel="stylesheet">
+</head>
+<body>
+    <div class="auth-container">
+        <div class="auth-card">
+            <h3><i class="bi bi-person-circle"></i> 用户登录</h3>
+            <p class="subtitle">欢迎回来，请登录您的账号</p>
+
+            <div id="error-msg" class="alert alert-danger d-none"></div>
+
+            <form id="login-form">
+                <div class="mb-3">
+                    <label class="form-label">手机号</label>
+                    <input type="tel" class="form-control" id="phone" placeholder="请输入11位手机号"
+                           maxlength="11" pattern="[0-9]{11}" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">密码</label>
+                    <input type="password" class="form-control" id="password" placeholder="请输入密码" required>
+                </div>
+                <button type="submit" class="btn btn-primary mt-2">登 录</button>
+            </form>
+
+            <div class="auth-footer">
+                还没有账号？<a href="/customer/register.html">立即注册</a>
+            </div>
+            <div class="auth-footer mt-1">
+                <a href="/merchant/login.html">商家登录入口</a>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/common.js"></script>
+    <script>
+        document.getElementById('login-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = e.target.querySelector('button[type="submit"]');
+            const done = btnLoading(btn, '登录中...');
+            const phone = document.getElementById('phone').value.trim();
+            const password = document.getElementById('password').value.trim();
+            const errDiv = document.getElementById('error-msg');
+
+            if (phone.length !== 11 || !/^\d{11}$/.test(phone)) {
+                errDiv.textContent = '请输入正确的11位手机号';
+                errDiv.classList.remove('d-none');
+                done();
+                return;
+            }
+
+            const res = await api.post('/api/customer/login', { phone, password });
+            if (res && res.code === 0) {
+                auth.save(res.data.token, res.data, 'customer');
+                toast.show('登录成功');
+                setTimeout(() => window.location.href = '/customer/home.html', 500);
+            } else {
+                errDiv.textContent = res ? res.message : '网络错误';
+                errDiv.classList.remove('d-none');
+                done();
+            }
+        });
+    </script>
+</body>
+</html>

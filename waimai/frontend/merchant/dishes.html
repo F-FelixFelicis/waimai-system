@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>菜品管理 - 商家后台</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+    <link href="/css/style.css" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="/merchant/dashboard.html"><i class="bi bi-arrow-left"></i> 返回后台</a>
+            <span class="fw-bold">菜品管理</span>
+            <button class="btn btn-primary btn-sm" onclick="showAddModal()">
+                <i class="bi bi-plus-circle"></i> 新增菜品
+            </button>
+        </div>
+    </nav>
+
+    <div class="page-container">
+        <!-- 状态筛选 -->
+        <div class="d-flex gap-2 mb-3">
+            <button class="btn btn-outline-primary btn-sm active" onclick="filterDishes(null, event)">全部</button>
+            <button class="btn btn-outline-success btn-sm" onclick="filterDishes(1, event)">已上架</button>
+            <button class="btn btn-outline-secondary btn-sm" onclick="filterDishes(0, event)">已下架</button>
+        </div>
+
+        <!-- 菜品表格 -->
+        <div class="card">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>ID</th>
+                            <th>菜品名称</th>
+                            <th>分类</th>
+                            <th>价格</th>
+                            <th>状态</th>
+                            <th>创建时间</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dish-table-body">
+                        <tr><td colspan="7" class="text-center text-muted py-4">加载中...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- 新增/编辑菜品弹窗 -->
+    <div class="modal fade" id="dishModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="dish-modal-title">新增菜品</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="edit-dish-id">
+                    <div class="mb-3">
+                        <label class="form-label">菜品名称 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="dish-name" placeholder="请输入菜品名称" maxlength="50">
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-6">
+                            <label class="form-label">价格 <span class="text-danger">*</span></label>
+                            <input type="number" class="form-control" id="dish-price" placeholder="0.00" step="0.01" min="0">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">分类</label>
+                            <input type="text" class="form-control" id="dish-category" placeholder="如：热菜、主食、汤品" maxlength="20">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">描述</label>
+                        <textarea class="form-control" id="dish-desc" rows="3" placeholder="菜品描述（可选）"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">图片URL</label>
+                        <input type="text" class="form-control" id="dish-image" placeholder="图片地址（可选）">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="button" class="btn btn-primary" id="save-dish-btn">保存</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-container"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/js/common.js"></script>
+    <script>
+        if (!auth.requireAuth('merchant')) throw new Error('unauthorized');
+
+        let dishModal = null;
+        let currentSaleStatus = null; // null=全部, 1=上架, 0=下架
+
+        document.addEventListener('DOMContentLoaded', () => {
+            dishModal = new bootstrap.Modal(document.getElementById('dishModal'));
+            loadDishes();
+        });
+
+        function filterDishes(status, e) {
+            currentSaleStatus = status;
+            // 更新按钮状态
+            document.querySelectorAll('.d-flex.gap-2 .btn').forEach(b => b.classList.remove('active'));
+            if (e) e.target.classList.add('active');
+            loadDishes();
+        }
+
+        async function loadDishes() {
+            const params = {};
+            if (currentSaleStatus !== null) params.sale_status = currentSaleStatus;
+
+            const res = await api.get('/api/merchant/dish/list', params);
+            const tbody = document.getElementById('dish-table-body');
+
+            if (!res || res.code !== 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">加载失败</td></tr>';
+                return;
+            }
+
+            const dishes = res.data || [];
+            if (dishes.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">暂无菜品</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = dishes.map(d => `
+                <tr>
+                    <td>${d.dish_id}</td>
+                    <td><span class="fw-bold">${d.dish_name}</span></td>
+                    <td>${d.category || '-'}</td>
+                    <td>${formatPrice(d.price)}</td>
+                    <td>
+                        <span class="badge ${d.sale_status === 1 ? 'badge-completed' : 'badge-cancelled'}">
+                            ${d.sale_status === 1 ? '上架' : '下架'}
+                        </span>
+                    </td>
+                    <td><small>${formatDateTime(d.created_at)}</small></td>
+                    <td>
+                        <div class="btn-group btn-group-sm">
+                            <button class="btn btn-outline-primary" onclick="editDish(${d.dish_id})">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                            <button class="btn btn-outline-${d.sale_status === 1 ? 'warning' : 'success'}"
+                                    onclick="toggleDish(${d.dish_id})">
+                                <i class="bi bi-${d.sale_status === 1 ? 'arrow-down' : 'arrow-up'}"></i>
+                            </button>
+                            <button class="btn btn-outline-danger" onclick="deleteDish(${d.dish_id})">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function showAddModal() {
+            document.getElementById('dish-modal-title').textContent = '新增菜品';
+            document.getElementById('edit-dish-id').value = '';
+            document.getElementById('dish-name').value = '';
+            document.getElementById('dish-price').value = '';
+            document.getElementById('dish-category').value = '';
+            document.getElementById('dish-desc').value = '';
+            document.getElementById('dish-image').value = '';
+            dishModal.show();
+        }
+
+        async function editDish(dishId) {
+            // 获取菜品详情
+            const res = await api.get('/api/merchant/dish/list');
+            if (res && res.code === 0) {
+                const dish = res.data.find(d => d.dish_id === dishId);
+                if (dish) {
+                    document.getElementById('dish-modal-title').textContent = '编辑菜品';
+                    document.getElementById('edit-dish-id').value = dish.dish_id;
+                    document.getElementById('dish-name').value = dish.dish_name;
+                    document.getElementById('dish-price').value = dish.price;
+                    document.getElementById('dish-category').value = dish.category || '';
+                    document.getElementById('dish-desc').value = dish.description || '';
+                    document.getElementById('dish-image').value = dish.image_url || '';
+                    dishModal.show();
+                }
+            }
+        }
+
+        document.getElementById('save-dish-btn').addEventListener('click', async () => {
+            const dishId = document.getElementById('edit-dish-id').value;
+            const data = {
+                dish_name: document.getElementById('dish-name').value.trim(),
+                price: parseFloat(document.getElementById('dish-price').value) || 0,
+                category: document.getElementById('dish-category').value.trim(),
+                description: document.getElementById('dish-desc').value.trim(),
+                image_url: document.getElementById('dish-image').value.trim(),
+            };
+
+            if (!data.dish_name) {
+                toast.show('请输入菜品名称', 'error');
+                return;
+            }
+            if (data.price < 0) {
+                toast.show('价格不能为负数', 'error');
+                return;
+            }
+
+            const btn = document.getElementById('save-dish-btn');
+            const done = btnLoading(btn, '保存中...');
+            let res;
+            if (dishId) {
+                res = await api.put(`/api/merchant/dish/${dishId}`, data);
+            } else {
+                res = await api.post('/api/merchant/dish/add', data);
+            }
+
+            if (res && res.code === 0) {
+                toast.show(res.message);
+                dishModal.hide();
+                loadDishes();
+            } else {
+                toast.show(res ? res.message : '操作失败', 'error');
+            }
+            done();
+        });
+
+        async function toggleDish(dishId) {
+            const res = await api.put(`/api/merchant/dish/${dishId}/toggle`);
+            if (res && res.code === 0) {
+                toast.show(res.message);
+                loadDishes();
+            } else {
+                toast.show(res ? res.message : '操作失败', 'error');
+            }
+        }
+
+        async function deleteDish(dishId) {
+            if (!confirm('确定要删除这个菜品吗？')) return;
+            const res = await api.delete(`/api/merchant/dish/${dishId}`);
+            if (res && res.code === 0) {
+                toast.show('删除成功');
+                loadDishes();
+            } else {
+                toast.show(res ? res.message : '删除失败', 'error');
+            }
+        }
+    </script>
+</body>
+</html>

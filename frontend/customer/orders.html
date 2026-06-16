@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>我的订单 - 外卖点餐</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+    <link href="/css/style.css" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="/customer/home.html"><i class="bi bi-arrow-left"></i> 返回首页</a>
+            <span class="fw-bold">我的订单</span>
+        </div>
+    </nav>
+
+    <div class="page-container">
+        <!-- 状态筛选 -->
+        <ul class="nav nav-tabs mb-3" id="status-tabs">
+            <li class="nav-item"><span class="nav-link active" data-status="">全部</span></li>
+            <li class="nav-item"><span class="nav-link" data-status="pending">待接单</span></li>
+            <li class="nav-item"><span class="nav-link" data-status="accepted">已接单</span></li>
+            <li class="nav-item"><span class="nav-link" data-status="delivering">配送中</span></li>
+            <li class="nav-item"><span class="nav-link" data-status="completed">已完成</span></li>
+            <li class="nav-item"><span class="nav-link" data-status="cancelled">已取消</span></li>
+        </ul>
+
+        <div id="order-list">
+            <div class="text-center text-muted py-5">加载中...</div>
+        </div>
+
+        <!-- 分页 -->
+        <nav class="mt-3" id="pagination"></nav>
+    </div>
+
+    <!-- 订单详情弹窗 -->
+    <div class="modal fade" id="orderDetailModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">订单详情 <span id="detail-order-id"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row mb-3">
+                        <div class="col-6"><strong>商家：</strong><span id="detail-merchant"></span></div>
+                        <div class="col-6"><strong>状态：</strong><span id="detail-status"></span></div>
+                        <div class="col-6"><strong>金额：</strong><span id="detail-amount" style="color:var(--primary);font-weight:700;"></span></div>
+                        <div class="col-6"><strong>地址：</strong><span id="detail-address"></span></div>
+                        <div class="col-6"><strong>下单时间：</strong><span id="detail-created"></span></div>
+                        <div class="col-6"><strong>完成时间：</strong><span id="detail-completed"></span></div>
+                    </div>
+                    <h6>菜品明细</h6>
+                    <table class="table table-sm table-bordered">
+                        <thead><tr><th>菜品</th><th>单价</th><th>数量</th><th>小计</th></tr></thead>
+                        <tbody id="detail-items"></tbody>
+                    </table>
+                    <h6 class="mt-3">流转记录</h6>
+                    <div id="detail-logs" class="small text-muted"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-container"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/js/common.js"></script>
+    <script>
+        if (!auth.requireAuth('customer')) throw new Error('unauthorized');
+
+        let currentStatus = '';
+        let currentPage = 1;
+        let detailModal = null;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            detailModal = new bootstrap.Modal(document.getElementById('orderDetailModal'));
+        });
+
+        // 状态Tab切换
+        document.querySelectorAll('#status-tabs .nav-link').forEach(tab => {
+            tab.addEventListener('click', function() {
+                document.querySelectorAll('#status-tabs .nav-link').forEach(t => t.classList.remove('active'));
+                this.classList.add('active');
+                currentStatus = this.dataset.status;
+                currentPage = 1;
+                loadOrders();
+            });
+        });
+
+        async function loadOrders() {
+            const res = await api.get('/api/order/customer', {
+                status: currentStatus,
+                page: currentPage,
+                page_size: 10
+            });
+
+            const container = document.getElementById('order-list');
+            if (!res || res.code !== 0) {
+                container.innerHTML = '<div class="text-center text-muted py-5">加载失败</div>';
+                return;
+            }
+
+            const { orders, total } = res.data;
+
+            if (!orders || orders.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <i class="bi bi-inbox"></i>
+                        <p>暂无订单</p>
+                        <a href="/customer/home.html" class="btn btn-primary mt-2">去点餐</a>
+                    </div>`;
+                document.getElementById('pagination').innerHTML = '';
+                return;
+            }
+
+            container.innerHTML = orders.map(o => `
+                <div class="order-card">
+                    <div class="order-header">
+                        <div>
+                            <span class="fw-bold">${o.merchant_name}</span>
+                            <small class="text-muted ms-2">#${o.order_id}</small>
+                        </div>
+                        ${getStatusBadge(o.order_status)}
+                    </div>
+                    <div class="order-body">
+                        <div class="row text-muted small">
+                            <div class="col-6"><i class="bi bi-geo-alt"></i> ${o.delivery_address}</div>
+                            <div class="col-3"><i class="bi bi-calendar"></i> ${formatDateTime(o.created_at)}</div>
+                            <div class="col-3 text-end">
+                                <span class="fw-bold fs-5" style="color:var(--primary);">${formatPrice(o.total_amount)}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="order-footer">
+                        <small class="text-muted">${o.completed_at ? '完成时间: ' + formatDateTime(o.completed_at) : ''}</small>
+                        <button class="btn btn-outline-primary btn-sm" onclick="viewDetail(${o.order_id})">
+                            <i class="bi bi-eye"></i> 详情
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+
+            // 分页
+            const totalPages = Math.ceil(total / 10);
+            document.getElementById('pagination').innerHTML = totalPages > 1 ? `
+                <ul class="pagination justify-content-center">
+                    <li class="page-item ${currentPage === 1 ? 'disabled' : ''}">
+                        <a class="page-link" href="#" onclick="changePage(${currentPage - 1})">上一页</a>
+                    </li>
+                    ${Array.from({length: totalPages}, (_, i) => `
+                        <li class="page-item ${i + 1 === currentPage ? 'active' : ''}">
+                            <a class="page-link" href="#" onclick="changePage(${i + 1})">${i + 1}</a>
+                        </li>
+                    `).join('')}
+                    <li class="page-item ${currentPage >= totalPages ? 'disabled' : ''}">
+                        <a class="page-link" href="#" onclick="changePage(${currentPage + 1})">下一页</a>
+                    </li>
+                </ul>
+            ` : '';
+        }
+
+        function changePage(page) {
+            currentPage = page;
+            loadOrders();
+            window.scrollTo(0, 0);
+        }
+
+        async function viewDetail(orderId) {
+            const res = await api.get(`/api/order/${orderId}`);
+            if (res && res.code === 0) {
+                const o = res.data;
+                document.getElementById('detail-order-id').textContent = '#' + o.order_id;
+                document.getElementById('detail-merchant').textContent = o.merchant_name;
+                document.getElementById('detail-status').innerHTML = getStatusBadge(o.order_status);
+                document.getElementById('detail-amount').textContent = formatPrice(o.total_amount);
+                document.getElementById('detail-address').textContent = o.delivery_address;
+                document.getElementById('detail-created').textContent = formatDateTime(o.created_at);
+                document.getElementById('detail-completed').textContent = o.completed_at ? formatDateTime(o.completed_at) : '-';
+
+                // 菜品明细
+                const items = o.items || [];
+                document.getElementById('detail-items').innerHTML = items.length > 0
+                    ? items.map(i => `
+                        <tr>
+                            <td>${i.dish_name}</td>
+                            <td>${formatPrice(i.price)}</td>
+                            <td>×${i.quantity}</td>
+                            <td style="color:var(--primary);font-weight:600;">${formatPrice(i.subtotal)}</td>
+                        </tr>`).join('')
+                    : '<tr><td colspan="4" class="text-center text-muted">暂无菜品明细（历史订单）</td></tr>';
+
+                // 流转记录
+                const logs = o.logs || [];
+                document.getElementById('detail-logs').innerHTML = logs.length > 0
+                    ? logs.map(l => `
+                        <div class="mb-1">
+                            <i class="bi bi-dot"></i>
+                            ${formatDateTime(l.log_time)} — ${l.action_type}
+                            ${l.old_status ? getStatusBadge(l.old_status) : ''}
+                            <i class="bi bi-arrow-right"></i>
+                            ${l.new_status ? getStatusBadge(l.new_status) : ''}
+                        </div>`).join('')
+                    : '<p class="text-muted">暂无流转记录</p>';
+
+                detailModal.show();
+            } else {
+                toast.show('加载订单详情失败', 'error');
+            }
+        }
+
+        loadOrders();
+    </script>
+</body>
+</html>

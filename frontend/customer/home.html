@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>首页 - 外卖点餐</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+    <link href="/css/style.css" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="/"><i class="bi bi-shop"></i>外卖点餐</a>
+            <div class="d-flex align-items-center gap-3">
+                <input type="text" class="form-control form-control-sm" id="search-input"
+                       placeholder="搜索商家..." style="width:200px;">
+                <a href="/customer/cart.html" class="btn btn-outline-primary btn-sm position-relative">
+                    <i class="bi bi-cart3"></i> 购物车
+                    <span id="cart-count" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
+                          style="font-size:0.6rem;">0</span>
+                </a>
+                <a href="/customer/orders.html" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-list-check"></i> 我的订单
+                </a>
+                <button id="logout-btn" class="btn btn-outline-danger btn-sm">
+                    <i class="bi bi-box-arrow-right"></i> 退出
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="page-container">
+        <h5 class="mb-3"><i class="bi bi-shop-window"></i> 附近商家</h5>
+        <div class="merchant-grid" id="merchant-list">
+            <div class="text-center text-muted py-5">加载中...</div>
+        </div>
+    </div>
+
+    <div id="toast-container"></div>
+
+    <script src="/js/common.js"></script>
+    <script>
+        if (!auth.requireAuth('customer')) throw new Error('unauthorized');
+
+        // 退出
+        document.getElementById('logout-btn').addEventListener('click', () => {
+            auth.logout();
+            window.location.href = '/customer/login.html';
+        });
+
+        // 搜索
+        let searchTimeout;
+        document.getElementById('search-input').addEventListener('input', (e) => {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => loadMerchants(e.target.value.trim()), 300);
+        });
+
+        // 获取购物车数量
+        async function loadCartCount() {
+            const res = await api.get('/api/cart/list');
+            if (res && res.code === 0 && res.data) {
+                document.getElementById('cart-count').textContent = res.data.total_count;
+            }
+        }
+
+        // 加载商家列表
+        async function loadMerchants(keyword = '') {
+            const res = await api.get('/api/merchant/list', { keyword });
+            const container = document.getElementById('merchant-list');
+
+            if (!res || res.code !== 0) {
+                container.innerHTML = '<div class="text-center text-muted py-5">加载失败</div>';
+                return;
+            }
+
+            const merchants = res.data;
+            if (!merchants || merchants.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state" style="grid-column:1/-1;">
+                        <i class="bi bi-shop-window"></i>
+                        <p>暂无商家</p>
+                    </div>`;
+                return;
+            }
+
+            container.innerHTML = merchants.map(m => `
+                <div class="merchant-card" onclick="location.href='/customer/menu.html?merchant_id=${m.merchant_id}'">
+                    <div class="store-name">${m.store_name}</div>
+                    <div class="store-info mb-2">
+                        <i class="bi bi-geo-alt"></i> ${m.store_address}
+                    </div>
+                    <div class="store-info">
+                        <i class="bi bi-clock"></i> ${m.business_hours || '营业时间未设置'}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        loadMerchants();
+        loadCartCount();
+    </script>
+</body>
+</html>

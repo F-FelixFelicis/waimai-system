@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>外卖管理系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+    <link href="/css/style.css" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="/"><i class="bi bi-shop"></i>外卖管理系统</a>
+            <div class="d-flex gap-2">
+                <a href="/customer/login.html" class="btn btn-outline-primary btn-sm">用户登录</a>
+                <a href="/merchant/login.html" class="btn btn-primary btn-sm">商家登录</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="page-container">
+        <!-- Hero -->
+        <div class="text-center py-5">
+            <h1 class="fw-bold" style="color:var(--primary);font-size:2.5rem;">
+                <i class="bi bi-cart-check"></i> 外卖管理系统
+            </h1>
+            <p class="text-muted mt-3 fs-5">高效点餐 · 智能配送 · 轻松管理</p>
+        </div>
+
+        <!-- 功能入口 -->
+        <div class="row g-4 mt-3">
+            <div class="col-md-4">
+                <a href="/customer/home.html" class="text-decoration-none">
+                    <div class="card p-4 text-center h-100" style="border-top:4px solid var(--primary);">
+                        <i class="bi bi-person-circle" style="font-size:3rem;color:var(--primary);"></i>
+                        <h5 class="mt-3">用户点餐</h5>
+                        <p class="text-muted small">浏览商家、挑选菜品、加入购物车、一键下单</p>
+                        <span class="btn btn-outline-primary btn-sm mt-2">进入点餐 →</span>
+                    </div>
+                </a>
+            </div>
+            <div class="col-md-4">
+                <a href="/merchant/login.html" class="text-decoration-none">
+                    <div class="card p-4 text-center h-100" style="border-top:4px solid var(--secondary);">
+                        <i class="bi bi-shop-window" style="font-size:3rem;color:var(--secondary);"></i>
+                        <h5 class="mt-3">商家管理</h5>
+                        <p class="text-muted small">菜品上下架、订单处理、店铺运营数据分析</p>
+                        <span class="btn btn-outline-primary btn-sm mt-2">进入管理 →</span>
+                    </div>
+                </a>
+            </div>
+            <div class="col-md-4">
+                <a href="/customer/home.html" class="text-decoration-none">
+                    <div class="card p-4 text-center h-100" style="border-top:4px solid var(--warning);">
+                        <i class="bi bi-clock-history" style="font-size:3rem;color:var(--warning);"></i>
+                        <h5 class="mt-3">订单跟踪</h5>
+                        <p class="text-muted small">实时查看订单状态、配送进度、历史订单回顾</p>
+                        <span class="btn btn-outline-primary btn-sm mt-2">查看订单 →</span>
+                    </div>
+                </a>
+            </div>
+        </div>
+
+        <!-- 系统特性 -->
+        <div class="row g-4 mt-4">
+            <div class="col-12">
+                <div class="card p-4">
+                    <h5 class="mb-3"><i class="bi bi-database-check"></i> 系统数据设计</h5>
+                    <div class="row g-3">
+                        <div class="col-md-3 col-6">
+                            <div class="text-center p-3 bg-light rounded-3">
+                                <h3 class="fw-bold" style="color:var(--primary);">6</h3>
+                                <small class="text-muted">核心数据表</small>
+                            </div>
+                        </div>
+                        <div class="col-md-3 col-6">
+                            <div class="text-center p-3 bg-light rounded-3">
+                                <h3 class="fw-bold" style="color:var(--secondary);">3</h3>
+                                <small class="text-muted">业务视图</small>
+                            </div>
+                        </div>
+                        <div class="col-md-3 col-6">
+                            <div class="text-center p-3 bg-light rounded-3">
+                                <h3 class="fw-bold" style="color:var(--warning);">2</h3>
+                                <small class="text-muted">存储过程</small>
+                            </div>
+                        </div>
+                        <div class="col-md-3 col-6">
+                            <div class="text-center p-3 bg-light rounded-3">
+                                <h3 class="fw-bold" style="color:var(--success);">2</h3>
+                                <small class="text-muted">触发器</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

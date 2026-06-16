@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>订单管理 - 商家后台</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+    <link href="/css/style.css" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="/merchant/dashboard.html"><i class="bi bi-arrow-left"></i> 返回后台</a>
+            <span class="fw-bold">订单管理</span>
+        </div>
+    </nav>
+
+    <div class="page-container">
+        <!-- 状态Tab -->
+        <ul class="nav nav-tabs mb-3" id="status-tabs">
+            <li class="nav-item"><span class="nav-link active" data-status="">全部</span></li>
+            <li class="nav-item"><span class="nav-link" data-status="pending">
+                <i class="bi bi-exclamation-circle text-warning"></i> 待接单</span></li>
+            <li class="nav-item"><span class="nav-link" data-status="accepted">已接单</span></li>
+            <li class="nav-item"><span class="nav-link" data-status="delivering">配送中</span></li>
+            <li class="nav-item"><span class="nav-link" data-status="completed">已完成</span></li>
+            <li class="nav-item"><span class="nav-link" data-status="cancelled">已取消</span></li>
+        </ul>
+
+        <div id="order-list">
+            <div class="text-center text-muted py-5">加载中...</div>
+        </div>
+
+        <nav class="mt-3" id="pagination"></nav>
+    </div>
+
+    <div id="toast-container"></div>
+
+    <script src="/js/common.js"></script>
+    <script>
+        if (!auth.requireAuth('merchant')) throw new Error('unauthorized');
+
+        let currentStatus = '';
+        let currentPage = 1;
+
+        // 从URL获取初始状态筛选
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('status')) {
+            currentStatus = urlParams.get('status');
+            // 更新tab激活状态
+            setTimeout(() => {
+                document.querySelectorAll('#status-tabs .nav-link').forEach(t => {
+                    t.classList.toggle('active', t.dataset.status === currentStatus);
+                });
+                loadOrders();
+            }, 100);
+        }
+
+        document.querySelectorAll('#status-tabs .nav-link').forEach(tab => {
+            tab.addEventListener('click', function() {
+                document.querySelectorAll('#status-tabs .nav-link').forEach(t => t.classList.remove('active'));
+                this.classList.add('active');
+                currentStatus = this.dataset.status;
+                currentPage = 1;
+                loadOrders();
+            });
+        });
+
+        async function loadOrders() {
+            const res = await api.get('/api/merchant/orders', {
+                status: currentStatus,
+                page: currentPage,
+                page_size: 10
+            });
+
+            const container = document.getElementById('order-list');
+            if (!res || res.code !== 0) {
+                container.innerHTML = '<div class="text-center text-muted py-5">加载失败</div>';
+                return;
+            }
+
+            const { orders, total } = res.data;
+
+            if (!orders || orders.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <i class="bi bi-inbox"></i>
+                        <p>暂无订单</p>
+                    </div>`;
+                document.getElementById('pagination').innerHTML = '';
+                return;
+            }
+
+            container.innerHTML = orders.map(o => `
+                <div class="order-card">
+                    <div class="order-header">
+                        <div>
+                            <span class="fw-bold">#${o.order_id}</span>
+                            <span class="ms-2">${o.customer_name}</span>
+                            <small class="text-muted ms-2">${o.customer_phone}</small>
+                        </div>
+                        ${getStatusBadge(o.order_status)}
+                    </div>
+                    <div class="order-body">
+                        <div class="row text-muted small">
+                            <div class="col-6"><i class="bi bi-geo-alt"></i> ${o.delivery_address}</div>
+                            <div class="col-3"><i class="bi bi-calendar"></i> ${formatDateTime(o.created_at)}</div>
+                            <div class="col-3 text-end">
+                                <span class="fw-bold fs-5" style="color:var(--primary);">${formatPrice(o.total_amount)}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="order-footer">
+                        <div>${o.completed_at ? '<small class="text-muted">完成: ' + formatDateTime(o.completed_at) + '</small>' : ''}</div>
+                        <div class="d-flex gap-2">
+                            ${renderActions(o)}
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+
+            // 分页
+            const totalPages = Math.ceil(total / 10);
+            document.getElementById('pagination').innerHTML = totalPages > 1 ? `
+                <ul class="pagination justify-content-center">
+                    <li class="page-item ${currentPage === 1 ? 'disabled' : ''}">
+                        <a class="page-link" href="#" onclick="goPage(${currentPage - 1})">上一页</a>
+                    </li>
+                    ${Array.from({length: totalPages}, (_, i) => `
+                        <li class="page-item ${i + 1 === currentPage ? 'active' : ''}">
+                            <a class="page-link" href="#" onclick="goPage(${i + 1})">${i + 1}</a>
+                        </li>
+                    `).join('')}
+                    <li class="page-item ${currentPage >= totalPages ? 'disabled' : ''}">
+                        <a class="page-link" href="#" onclick="goPage(${currentPage + 1})">下一页</a>
+                    </li>
+                </ul>
+            ` : '';
+        }
+
+        function renderActions(order) {
+            const status = order.order_status;
+            let btns = '';
+
+            if (status === 'pending') {
+                btns += `<button class="btn btn-success btn-sm" onclick="updateStatus(${order.order_id}, 'accepted', this)">
+                            <i class="bi bi-check-lg"></i> 接单</button>`;
+                btns += `<button class="btn btn-danger btn-sm" onclick="updateStatus(${order.order_id}, 'cancelled', this)">
+                            <i class="bi bi-x-lg"></i> 拒单</button>`;
+            }
+            if (status === 'accepted') {
+                btns += `<button class="btn btn-primary btn-sm" onclick="updateStatus(${order.order_id}, 'delivering', this)">
+                            <i class="bi bi-truck"></i> 开始配送</button>`;
+            }
+            if (status === 'delivering') {
+                btns += `<button class="btn btn-success btn-sm" onclick="updateStatus(${order.order_id}, 'completed', this)">
+                            <i class="bi bi-check-all"></i> 确认完成</button>`;
+            }
+            if (status === 'completed' || status === 'cancelled') {
+                btns += `<small class="text-muted">已完结</small>`;
+            }
+
+            return btns;
+        }
+
+        async function updateStatus(orderId, newStatus, btn) {
+            const statusNames = {
+                'accepted': '确认接单', 'delivering': '开始配送',
+                'completed': '确认完成', 'cancelled': '取消订单'
+            };
+            if (!confirm(`确定要${statusNames[newStatus]}吗？`)) return;
+
+            const done = btnLoading(btn, '处理中...');
+            const res = await api.put(`/api/merchant/order/${orderId}/status`, { status: newStatus });
+            if (res && res.code === 0) {
+                toast.show(res.message, 'success');
+                loadOrders();
+            } else {
+                toast.show(res ? res.message : '操作失败', 'error');
+            }
+            done();
+        }
+
+        function goPage(page) {
+            currentPage = page;
+            loadOrders();
+            window.scrollTo(0, 0);
+        }
+
+        loadOrders();
+    </script>
+</body>
+</html>

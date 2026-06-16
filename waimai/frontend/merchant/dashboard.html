@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>商家后台 - 外卖管理系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+    <link href="/css/style.css" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="#"><i class="bi bi-shop-window"></i> <span id="store-name-display">商家后台</span></a>
+            <div class="d-flex gap-2">
+                <a href="/merchant/dishes.html" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-egg-fill"></i> 菜品管理
+                </a>
+                <a href="/merchant/orders.html" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-list-check"></i> 订单管理
+                </a>
+                <button id="logout-btn" class="btn btn-outline-danger btn-sm">
+                    <i class="bi bi-box-arrow-right"></i> 退出
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="page-container">
+        <!-- 数据统计 -->
+        <div class="stats-grid mb-4" id="stats-grid">
+            <div class="text-center text-muted py-4">加载中...</div>
+        </div>
+
+        <!-- 待处理订单 -->
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-exclamation-circle text-warning"></i> 待处理订单</span>
+                <a href="/merchant/orders.html?status=pending" class="btn btn-outline-primary btn-sm">查看全部</a>
+            </div>
+            <div class="card-body" id="pending-orders">
+                <div class="text-center text-muted py-3">加载中...</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-container"></div>
+
+    <script src="/js/common.js"></script>
+    <script>
+        if (!auth.requireAuth('merchant')) throw new Error('unauthorized');
+
+        document.getElementById('logout-btn').addEventListener('click', () => {
+            auth.logout();
+            window.location.href = '/merchant/login.html';
+        });
+
+        async function loadDashboard() {
+            const res = await api.get('/api/merchant/dashboard');
+            if (!res || res.code !== 0) {
+                toast.show('加载失败', 'error');
+                return;
+            }
+
+            const data = res.data;
+            const m = data.merchant;
+            document.getElementById('store-name-display').textContent = m.store_name;
+
+            // 统计卡片
+            const orderMap = {};
+            (data.order_stats || []).forEach(s => { orderMap[s.order_status] = s.count; });
+
+            document.getElementById('stats-grid').innerHTML = `
+                <div class="stat-card">
+                    <div class="stat-value">${data.dish_count}</div>
+                    <div class="stat-label">在售菜品</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" style="color:var(--warning);">${orderMap.pending || 0}</div>
+                    <div class="stat-label">待接单</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" style="color:var(--secondary);">${data.today_orders}</div>
+                    <div class="stat-label">今日订单</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" style="color:var(--success);">${orderMap.completed || 0}</div>
+                    <div class="stat-label">已完成</div>
+                </div>
+            `;
+
+            // 待处理订单
+            const pendingRes = await api.get('/api/merchant/pending-orders');
+            const container = document.getElementById('pending-orders');
+            if (pendingRes && pendingRes.code === 0) {
+                const orders = pendingRes.data || [];
+                if (orders.length === 0) {
+                    container.innerHTML = '<div class="empty-state"><i class="bi bi-check-circle"></i><p>暂无待处理订单</p></div>';
+                } else {
+                    container.innerHTML = orders.slice(0, 5).map(o => `
+                        <div class="order-card">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <span class="fw-bold">#${o.order_id}</span>
+                                    <span class="ms-2">${o.customer_name}</span>
+                                    <span class="ms-2 text-muted small">${o.customer_phone}</span>
+                                </div>
+                                <div class="d-flex align-items-center gap-3">
+                                    <span class="fw-bold" style="color:var(--primary);">${formatPrice(o.total_amount)}</span>
+                                    <small class="text-muted">${formatDateTime(o.created_at)}</small>
+                                    <button class="btn btn-primary btn-sm" onclick="acceptOrder(${o.order_id}, this)">接单</button>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('');
+                }
+            }
+        }
+
+        async function acceptOrder(orderId, btn) {
+            const done = btnLoading(btn, '处理中...');
+            const res = await api.put(`/api/merchant/order/${orderId}/status`, { status: 'accepted' });
+            if (res && res.code === 0) {
+                toast.show('已接单', 'success');
+                loadDashboard();
+            } else {
+                toast.show(res ? res.message : '操作失败', 'error');
+            }
+            done();
+        }
+
+        loadDashboard();
+    </script>
+</body>
+</html>

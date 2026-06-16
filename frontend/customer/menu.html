@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>商家菜单 - 外卖点餐</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+    <link href="/css/style.css" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="/customer/home.html">
+                <i class="bi bi-arrow-left"></i> <span id="store-title">加载中...</span>
+            </a>
+            <a href="/customer/cart.html" class="btn btn-outline-primary btn-sm position-relative">
+                <i class="bi bi-cart3"></i> 购物车
+                <span id="cart-count" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
+                      style="font-size:0.6rem;">0</span>
+            </a>
+        </div>
+    </nav>
+
+    <div class="page-container">
+        <!-- 商家信息 -->
+        <div class="card mb-3">
+            <div class="card-body">
+                <h5 id="merchant-name">-</h5>
+                <div class="text-muted small"><i class="bi bi-clock"></i> <span id="merchant-hours">-</span></div>
+            </div>
+        </div>
+
+        <!-- 分类筛选 -->
+        <div class="category-filter" id="category-filter"></div>
+
+        <!-- 菜品列表 -->
+        <div class="dish-list" id="dish-list">
+            <div class="text-center text-muted py-5">加载中...</div>
+        </div>
+    </div>
+
+    <div id="toast-container"></div>
+
+    <script src="/js/common.js"></script>
+    <script>
+        if (!auth.requireAuth('customer')) throw new Error('unauthorized');
+
+        const params = new URLSearchParams(window.location.search);
+        const merchantId = params.get('merchant_id');
+        let currentCategory = '';
+
+        if (!merchantId) {
+            window.location.href = '/customer/home.html';
+        }
+
+        async function loadCartCount() {
+            const res = await api.get('/api/cart/list');
+            if (res && res.code === 0 && res.data) {
+                document.getElementById('cart-count').textContent = res.data.total_count;
+            }
+        }
+
+        async function loadMenu(category = '') {
+            currentCategory = category;
+            const params = { merchant_id: merchantId };
+            if (category) params.category = category;
+
+            const res = await api.get('/api/dish/list', params);
+            if (!res || res.code !== 0) {
+                document.getElementById('dish-list').innerHTML =
+                    '<div class="text-center text-muted py-5">加载失败</div>';
+                return;
+            }
+
+            const { merchant, dishes } = res.data;
+            document.getElementById('store-title').textContent = merchant.store_name;
+            document.getElementById('merchant-name').textContent = merchant.store_name;
+            document.getElementById('merchant-hours').textContent = merchant.business_hours || '营业时间未设置';
+
+            // 分类筛选
+            const categories = [...new Set(dishes.map(d => d.category).filter(Boolean))];
+            const catFilter = document.getElementById('category-filter');
+            catFilter.innerHTML = `
+                <span class="category-chip ${currentCategory === '' ? 'active' : ''}"
+                      onclick="loadMenu('')">全部</span>
+                ${categories.map(c => `
+                    <span class="category-chip ${currentCategory === c ? 'active' : ''}"
+                          onclick="loadMenu('${c}')">${c}</span>
+                `).join('')}
+            `;
+
+            // 菜品列表
+            const container = document.getElementById('dish-list');
+            if (!dishes || dishes.length === 0) {
+                container.innerHTML = '<div class="empty-state"><i class="bi bi-cup-hot"></i><p>该分类暂无菜品</p></div>';
+                return;
+            }
+
+            container.innerHTML = dishes.map(d => `
+                <div class="dish-item">
+                    <div class="dish-info">
+                        <div class="dish-name">${d.dish_name}</div>
+                        ${d.description ? `<div class="dish-desc">${d.description}</div>` : ''}
+                    </div>
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="dish-price">${formatPrice(d.price)}</span>
+                        <button class="btn btn-primary btn-sm" onclick="addToCart(${d.dish_id}, this)">
+                            <i class="bi bi-cart-plus"></i> 加入
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function addToCart(dishId, btn) {
+            const done = btnLoading(btn, '添加中...');
+            const res = await api.post('/api/cart/add', { dish_id: dishId, quantity: 1 });
+            if (res && res.code === 0) {
+                toast.show(res.message, 'success');
+                loadCartCount();
+            } else {
+                toast.show(res ? res.message : '操作失败', 'error');
+            }
+            done();
+        }
+
+        loadMenu();
+        loadCartCount();
+    </script>
+</body>
+</html>
